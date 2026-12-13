@@ -74,22 +74,57 @@ defmodule NimbleLZ4 do
   @typedoc since: "1.2.0"
   @type decompressor() :: reference()
 
+  # Inputs (and, for decompression, outputs) up to this many bytes are handled on
+  # a normal scheduler. LZ4 processes them in a few microseconds, far below the
+  # 1 ms budget of a regular NIF, while a dirty CPU NIF call has to be handed
+  # over to a dirty scheduler, which costs more than that (and much more when the
+  # dirty schedulers are busy). Larger inputs keep using dirty CPU schedulers.
+  @normal_scheduler_max_size 16_384
+
   @doc """
   Compresses the given binary.
+
+  Binaries of up to #{@normal_scheduler_max_size} bytes are compressed on a
+  normal scheduler, larger inputs on a dirty CPU scheduler.
   """
   @doc since: "0.1.0"
   @spec compress(binary()) :: binary()
-  def compress(_binary) do
-    :erlang.nif_error(:nif_not_loaded)
+  def compress(binary)
+      when is_binary(binary) and byte_size(binary) <= @normal_scheduler_max_size do
+    compress_normal(binary)
+  end
+
+  def compress(iodata) do
+    compress_dirty(iodata)
   end
 
   @doc """
   Decompresses the given binary using the size of the uncompressed binary.
+
+  When `uncompressed_size` is at most #{@normal_scheduler_max_size} bytes, the
+  binary is decompressed on a normal scheduler, otherwise on a dirty CPU scheduler.
   """
   @spec decompress(binary(), non_neg_integer()) :: {:ok, binary()} | {:error, term()}
-  def decompress(_binary, _uncompressed_size) do
-    :erlang.nif_error(:nif_not_loaded)
+  def decompress(binary, uncompressed_size)
+      when is_integer(uncompressed_size) and uncompressed_size <= @normal_scheduler_max_size do
+    decompress_normal(binary, uncompressed_size)
   end
+
+  def decompress(binary, uncompressed_size) do
+    decompress_dirty(binary, uncompressed_size)
+  end
+
+  @doc false
+  def compress_normal(_iodata), do: :erlang.nif_error(:nif_not_loaded)
+
+  @doc false
+  def compress_dirty(_iodata), do: :erlang.nif_error(:nif_not_loaded)
+
+  @doc false
+  def decompress_normal(_binary, _uncompressed_size), do: :erlang.nif_error(:nif_not_loaded)
+
+  @doc false
+  def decompress_dirty(_binary, _uncompressed_size), do: :erlang.nif_error(:nif_not_loaded)
 
   @doc """
   Compresses the given binary using the [LZ4 frame

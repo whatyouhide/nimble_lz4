@@ -39,6 +39,42 @@ defmodule NimbleLZ4Test do
     end
   end
 
+  describe "normal and dirty scheduler variants" do
+    property "produce the same compressed output" do
+      check all binary <- binary(max_length: 1024) do
+        assert NimbleLZ4.compress_normal(binary) == NimbleLZ4.compress_dirty(binary)
+      end
+    end
+
+    property "decompress to the same output" do
+      check all binary <- binary(max_length: 1024) do
+        compressed = NimbleLZ4.compress(binary)
+
+        assert NimbleLZ4.decompress_normal(compressed, byte_size(binary)) ==
+                 NimbleLZ4.decompress_dirty(compressed, byte_size(binary))
+      end
+    end
+
+    test "round-trip on both sides of the size threshold" do
+      for size <- [0, 1, 16_383, 16_384, 16_385, 100_000] do
+        binary =
+          :binary.copy(<<1, 2, 3, 4>>, div(size, 4)) <> :crypto.strong_rand_bytes(rem(size, 4))
+
+        compressed = NimbleLZ4.compress(binary)
+
+        assert compressed == NimbleLZ4.compress_dirty(binary)
+        assert {:ok, ^binary} = NimbleLZ4.decompress(compressed, size)
+      end
+    end
+
+    test "return the same error for the wrong uncompressed size" do
+      compressed = NimbleLZ4.compress("foo")
+
+      assert NimbleLZ4.decompress_normal(compressed, 2) ==
+               NimbleLZ4.decompress_dirty(compressed, 2)
+    end
+  end
+
   describe "compress/1" do
     test "with binaries" do
       assert NimbleLZ4.compress("foo") == "0foo"
