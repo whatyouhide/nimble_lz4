@@ -67,6 +67,29 @@ defmodule NimbleLZ4Test do
       end
     end
 
+    test "decompress compressed binaries larger than the threshold" do
+      # Random bytes do not compress, so the compressed binary is a bit larger
+      # than the 16 KiB of uncompressed data.
+      binary = :crypto.strong_rand_bytes(16_384)
+      compressed = NimbleLZ4.compress(binary)
+      assert byte_size(compressed) > 16_384
+
+      assert {:ok, ^binary} = NimbleLZ4.decompress(compressed, 16_384)
+
+      large = NimbleLZ4.compress(:crypto.strong_rand_bytes(1_000_000))
+      assert {:error, _reason} = NimbleLZ4.decompress(large, 100)
+    end
+
+    test "decompress unaligned binaries" do
+      binary = :binary.copy(<<1, 2, 3, 4>>, 1000)
+      compressed = NimbleLZ4.compress(binary)
+      size = byte_size(compressed)
+
+      <<_::1, unaligned::binary-size(^size), _::7>> = <<0::1, compressed::binary, 0::7>>
+
+      assert {:ok, ^binary} = NimbleLZ4.decompress(unaligned, byte_size(binary))
+    end
+
     test "return the same error for the wrong uncompressed size" do
       compressed = NimbleLZ4.compress("foo")
 

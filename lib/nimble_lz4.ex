@@ -101,12 +101,14 @@ defmodule NimbleLZ4 do
   @doc """
   Decompresses the given binary using the size of the uncompressed binary.
 
-  When `uncompressed_size` is at most #{@normal_scheduler_max_size} bytes, the
-  binary is decompressed on a normal scheduler, otherwise on a dirty CPU scheduler.
+  When both the compressed binary and `uncompressed_size` are at most
+  #{@normal_scheduler_max_size} bytes, the binary is decompressed on a normal
+  scheduler, otherwise on a dirty CPU scheduler.
   """
   @spec decompress(binary(), non_neg_integer()) :: {:ok, binary()} | {:error, term()}
   def decompress(binary, uncompressed_size)
-      when is_integer(uncompressed_size) and uncompressed_size <= @normal_scheduler_max_size do
+      when is_binary(binary) and byte_size(binary) <= @normal_scheduler_max_size and
+             uncompressed_size in 0..@normal_scheduler_max_size do
     decompress_normal(binary, uncompressed_size)
   end
 
