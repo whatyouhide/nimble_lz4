@@ -15,8 +15,23 @@ use std::sync::Mutex;
 // stream.
 const DECOMPRESS_INPUT_CAPACITY: usize = 64;
 
+// Block compression and decompression are each exposed twice: once on a dirty
+// CPU scheduler and once on a normal scheduler. `NimbleLZ4.compress/1` and
+// `NimbleLZ4.decompress/2` pick the normal-scheduler variant for inputs small
+// enough to finish well within the 1 ms budget of a regular NIF, where the hop
+// to a dirty scheduler would cost more than the (de)compression itself.
+
 #[rustler::nif(schedule = "DirtyCpu")]
-fn compress<'a>(env: Env<'a>, iolist_to_compress: Term<'a>) -> Result<Term<'a>, Error> {
+fn compress_dirty<'a>(env: Env<'a>, iolist_to_compress: Term<'a>) -> Result<Term<'a>, Error> {
+    compress_block(env, iolist_to_compress)
+}
+
+#[rustler::nif]
+fn compress_normal<'a>(env: Env<'a>, iolist_to_compress: Term<'a>) -> Result<Term<'a>, Error> {
+    compress_block(env, iolist_to_compress)
+}
+
+fn compress_block<'a>(env: Env<'a>, iolist_to_compress: Term<'a>) -> Result<Term<'a>, Error> {
     let binary_to_compress: Binary = Binary::from_iolist(iolist_to_compress).unwrap();
     let compressed_slice = lz4_flex::block::compress(binary_to_compress.as_slice());
 
@@ -35,7 +50,24 @@ fn compress_frame<'a>(env: Env<'a>, iolist_to_compress: Term<'a>) -> Result<Term
 }
 
 #[rustler::nif(schedule = "DirtyCpu")]
-fn decompress<'a>(
+fn decompress_dirty<'a>(
+    env: Env<'a>,
+    binary_to_decompress: Binary,
+    uncompressed_size: usize,
+) -> Result<Term<'a>, Error> {
+    decompress_block(env, binary_to_decompress, uncompressed_size)
+}
+
+#[rustler::nif]
+fn decompress_normal<'a>(
+    env: Env<'a>,
+    binary_to_decompress: Binary,
+    uncompressed_size: usize,
+) -> Result<Term<'a>, Error> {
+    decompress_block(env, binary_to_decompress, uncompressed_size)
+}
+
+fn decompress_block<'a>(
     env: Env<'a>,
     binary_to_decompress: Binary,
     uncompressed_size: usize,

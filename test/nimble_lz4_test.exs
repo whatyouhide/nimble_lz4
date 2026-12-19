@@ -39,6 +39,64 @@ defmodule NimbleLZ4Test do
     end
   end
 
+  describe "normal and dirty scheduler variants" do
+    # compress/1 runs small binaries on a normal scheduler and iodata that is not a
+    # binary on a dirty CPU scheduler, whatever its size.
+    property "produce the same compressed output" do
+      check all binary <- binary(max_length: 1024) do
+        assert NimbleLZ4.compress(binary) == NimbleLZ4.compress([binary])
+      end
+    end
+
+    property "round-trip small binaries" do
+      check all binary <- binary(max_length: 1024) do
+        compressed = NimbleLZ4.compress(binary)
+        assert {:ok, ^binary} = NimbleLZ4.decompress(compressed, byte_size(binary))
+      end
+    end
+
+    test "round-trip on both sides of the size threshold" do
+      for size <- [0, 1, 16_383, 16_384, 16_385, 100_000] do
+        binary =
+          :binary.copy(<<1, 2, 3, 4>>, div(size, 4)) <> :crypto.strong_rand_bytes(rem(size, 4))
+
+        compressed = NimbleLZ4.compress(binary)
+
+        assert compressed == NimbleLZ4.compress([binary])
+        assert {:ok, ^binary} = NimbleLZ4.decompress(compressed, size)
+      end
+    end
+
+    test "decompress compressed binaries larger than the threshold" do
+      # Random bytes do not compress, so the compressed binary is a bit larger
+      # than the 16 KiB of uncompressed data.
+      binary = :crypto.strong_rand_bytes(16_384)
+      compressed = NimbleLZ4.compress(binary)
+      assert byte_size(compressed) > 16_384
+
+      assert {:ok, ^binary} = NimbleLZ4.decompress(compressed, 16_384)
+
+      large = NimbleLZ4.compress(:crypto.strong_rand_bytes(1_000_000))
+      assert {:error, _reason} = NimbleLZ4.decompress(large, 100)
+    end
+
+    test "decompress unaligned binaries" do
+      binary = :binary.copy(<<1, 2, 3, 4>>, 1000)
+      compressed = NimbleLZ4.compress(binary)
+      size = byte_size(compressed)
+
+      <<_::1, unaligned::binary-size(^size), _::7>> = <<0::1, compressed::binary, 0::7>>
+
+      assert {:ok, ^binary} = NimbleLZ4.decompress(unaligned, byte_size(binary))
+    end
+
+    test "return an error for the wrong uncompressed size" do
+      compressed = NimbleLZ4.compress("foo")
+
+      assert {:error, _reason} = NimbleLZ4.decompress(compressed, 2)
+    end
+  end
+
   describe "compress/1" do
     test "with binaries" do
       assert NimbleLZ4.compress("foo") == "0foo"
