@@ -1,5 +1,9 @@
 # Changelog
 
+## v1.2.1
+
+  * Run block compression of *small inputs* on normal schedulers instead of dirty schedulers.
+
 ## v1.2.0
 
   * Add a streaming API for compressing and decompressing large or incremental payloads using the [LZ4 frame format](https://github.com/lz4/lz4/blob/dev/doc/lz4_Frame_format.md), with memory usage bounded regardless of the total size of the data:
