@@ -40,18 +40,18 @@ defmodule NimbleLZ4Test do
   end
 
   describe "normal and dirty scheduler variants" do
+    # compress/1 runs small binaries on a normal scheduler and iodata that is not a
+    # binary on a dirty CPU scheduler, whatever its size.
     property "produce the same compressed output" do
       check all binary <- binary(max_length: 1024) do
-        assert NimbleLZ4.compress_normal(binary) == NimbleLZ4.compress_dirty(binary)
+        assert NimbleLZ4.compress(binary) == NimbleLZ4.compress([binary])
       end
     end
 
-    property "decompress to the same output" do
+    property "round-trip small binaries" do
       check all binary <- binary(max_length: 1024) do
         compressed = NimbleLZ4.compress(binary)
-
-        assert NimbleLZ4.decompress_normal(compressed, byte_size(binary)) ==
-                 NimbleLZ4.decompress_dirty(compressed, byte_size(binary))
+        assert {:ok, ^binary} = NimbleLZ4.decompress(compressed, byte_size(binary))
       end
     end
 
@@ -62,7 +62,7 @@ defmodule NimbleLZ4Test do
 
         compressed = NimbleLZ4.compress(binary)
 
-        assert compressed == NimbleLZ4.compress_dirty(binary)
+        assert compressed == NimbleLZ4.compress([binary])
         assert {:ok, ^binary} = NimbleLZ4.decompress(compressed, size)
       end
     end
@@ -90,11 +90,10 @@ defmodule NimbleLZ4Test do
       assert {:ok, ^binary} = NimbleLZ4.decompress(unaligned, byte_size(binary))
     end
 
-    test "return the same error for the wrong uncompressed size" do
+    test "return an error for the wrong uncompressed size" do
       compressed = NimbleLZ4.compress("foo")
 
-      assert NimbleLZ4.decompress_normal(compressed, 2) ==
-               NimbleLZ4.decompress_dirty(compressed, 2)
+      assert {:error, _reason} = NimbleLZ4.decompress(compressed, 2)
     end
   end
 

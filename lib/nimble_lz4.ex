@@ -116,17 +116,13 @@ defmodule NimbleLZ4 do
     decompress_dirty(binary, uncompressed_size)
   end
 
-  @doc false
-  def compress_normal(_iodata), do: :erlang.nif_error(:nif_not_loaded)
+  defp compress_normal(_iodata), do: :erlang.nif_error(:nif_not_loaded)
 
-  @doc false
-  def compress_dirty(_iodata), do: :erlang.nif_error(:nif_not_loaded)
+  defp compress_dirty(_iodata), do: :erlang.nif_error(:nif_not_loaded)
 
-  @doc false
-  def decompress_normal(_binary, _uncompressed_size), do: :erlang.nif_error(:nif_not_loaded)
+  defp decompress_normal(_binary, _uncompressed_size), do: :erlang.nif_error(:nif_not_loaded)
 
-  @doc false
-  def decompress_dirty(_binary, _uncompressed_size), do: :erlang.nif_error(:nif_not_loaded)
+  defp decompress_dirty(_binary, _uncompressed_size), do: :erlang.nif_error(:nif_not_loaded)
 
   @doc """
   Compresses the given binary using the [LZ4 frame

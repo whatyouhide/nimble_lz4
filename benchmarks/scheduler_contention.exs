@@ -40,10 +40,12 @@ end
 
 run = fn label ->
   IO.puts("  #{label}")
-  IO.write("    compress_dirty ")
-  measure.(&NimbleLZ4.compress_dirty/1)
-  IO.write("    compress_normal")
-  measure.(&NimbleLZ4.compress_normal/1)
+  # compress/1 runs small binaries on a normal scheduler and iodata that is not a
+  # binary on a dirty CPU scheduler.
+  IO.write("    dirty CPU scheduler")
+  measure.(&NimbleLZ4.compress([&1]))
+  IO.write("    normal scheduler   ")
+  measure.(&NimbleLZ4.compress/1)
 end
 
 IO.puts(
@@ -55,7 +57,7 @@ run.("idle VM")
 
 background =
   for _ <- 1..:erlang.system_info(:dirty_cpu_schedulers_online) do
-    spawn(fn -> Stream.repeatedly(fn -> NimbleLZ4.compress_dirty(large_input) end) |> Stream.run() end)
+    spawn(fn -> Stream.repeatedly(fn -> NimbleLZ4.compress(large_input) end) |> Stream.run() end)
   end
 
 Process.sleep(500)
