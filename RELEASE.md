@@ -10,9 +10,10 @@ To **release** a new version of this library:
   1. Update the version in [`mix.exs`](./mix.exs) and update the
      [changelog](./CHANGELOG.md) file.
 
-  1. Commit.
+  1. Commit and push to `main`.
 
-  1. Release a *new tag*:
+  1. Release a *new tag*. The tag must be `v` followed by the version in
+     `mix.exs`:
 
      ```shell
      git tag -a vx.x.x -m "Release vx.x.x"
@@ -20,28 +21,26 @@ To **release** a new version of this library:
 
   1. Push the tag to GitHub: `git push --tags`.
 
-  1. Wait for CI to build all NIFs (with the new version).
+CI does the rest. The [release workflow](./.github/workflows/release.yml):
 
-  1. Clean Rustler caches. If you don't do this, you can get issues with wrong
-     versions trying to be downloaded. To clean caches, find where RustlerPrecompiled stores caches and wipe the directory. I usually do:
+  1. Builds all NIFs and uploads them to the GitHub release of the tag.
 
-     ```shell
-     NIMBLELZ4_FORCE_BUILD=true mix run -e 'IO.puts(:filename.basedir(:user_cache, "rustler_precompiled") <> "/precompiled_nifs")' | xargs rm -vr
-     ```
+  1. Generates the checksum file from the uploaded NIFs.
 
-      to wipe that directory.
+  1. Publishes the package and its docs to Hex with
+     [`hexpm/release-action`](https://github.com/hexpm/release-action).
 
-  1. After wiping the caches, run this to get a local checksum file:
+If a job fails, fix the cause and re-run the failed jobs. The publish job does
+nothing if the version is already on Hex.
 
-     ```shell
-     mix rustler_precompiled.download NimbleLZ4 --only-local
-     ```
+## Setup
 
-  1. Run the "download" to download a file that must be included in the Hex
-     package:
+The publish job authenticates with [Workload
+Identity](https://hex.pm/docs/workload-identity), so the repository stores no
+Hex key. It needs:
 
-     ```shell
-     mix rustler_precompiled.download NimbleLZ4 --all --print
-     ```
+  * A GitHub environment named `release` that allows the tag pattern `v*`.
 
-  1. Release the package on Hex: `mix hex.publish`.
+  * A workload identity on the Hex package, with repository owner
+    `whatyouhide`, repository `nimble_lz4`, workflow `release.yml`, and
+    environment `release`.

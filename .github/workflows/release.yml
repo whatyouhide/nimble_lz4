@@ -105,3 +105,51 @@ jobs:
           files: |
             ${{ steps.build-crate.outputs.file-path }}
         if: startsWith(github.ref, 'refs/tags/')
+
+  publish:
+    name: Publish to Hex
+    needs: build_release
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    # The GitHub environment that the workload identity on hex.pm names.
+    environment: release
+    permissions:
+      contents: read
+      # The OIDC token that "mix hex.publish" exchanges with Workload Identity.
+      id-token: write
+    defaults:
+      run:
+        working-directory: "."
+
+    # This job can publish the package, so pin every action to a full commit SHA.
+    steps:
+      - name: Checkout source code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install OTP and Elixir
+        uses: erlef/setup-beam@54075bcc5e249e4758d363f27d099f55d843f124 # v1.24.1
+        with:
+          otp-version: "28"
+          elixir-version: "1.20"
+
+      - name: Install dependencies
+        run: mix deps.get
+
+      # There is no checksum file yet, so the first compilation must build the NIF from source.
+      - name: Generate the checksum file from the NIFs in the GitHub release
+        run: mix rustler_precompiled.download NimbleLZ4 --all --print
+        env:
+          NIMBLELZ4_FORCE_BUILD: "true"
+
+      - name: Check that the precompiled NIF downloads and matches the checksum file
+        run: mix compile --force
+
+      - name: Publish to Hex
+        uses: hexpm/release-action@5d8fc8067d9fcfa24516c0e051dbc170ac435fbd # v1.0.0
+        with:
+          # The tag exists already and the build jobs create the GitHub release.
+          tag: false
+          github-release: false
